@@ -1,0 +1,65 @@
+import os
+import sys
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+from langgraph.graph import END, START, StateGraph
+
+from agents.sql_analyst import (
+    check_safety,
+    execute_sql,
+    final_answer,
+    generate_sql,
+    prompt_query_context,
+    refuse,
+)
+from models.schema import AgentSchema
+
+
+def route_after_safety(state: AgentSchema) -> str:
+    return "execute_sql" if state.is_safe == "Yes" else "refuse"
+
+
+def build_graph(include_answer: bool = True):
+    """
+    include_answer=False stops after execute_sql so the UI can stream the final answer itself.
+    """
+    graph = StateGraph(AgentSchema)
+
+    graph.add_node("prompt_query_context", prompt_query_context)
+    graph.add_node("generate_sql", generate_sql)
+    graph.add_node("check_safety", check_safety)
+    graph.add_node("execute_sql", execute_sql)
+    graph.add_node("refuse", refuse)
+
+    graph.add_edge(START, "prompt_query_context")
+    graph.add_edge("prompt_query_context", "generate_sql")
+    graph.add_edge("generate_sql", "check_safety")
+    graph.add_conditional_edges(
+        "check_safety", route_after_safety, {"execute_sql": "execute_sql", "refuse": "refuse"}
+    )
+    graph.add_edge("refuse", END)
+
+    if include_answer:
+        graph.add_node("final_answer", final_answer)
+        graph.add_edge("execute_sql", "final_answer")
+        graph.add_edge("final_answer", END)
+    else:
+        graph.add_edge("execute_sql", END)
+
+    return graph.compile()
+
+
+app = build_graph()
+app_without_answer = build_graph(include_answer=False)
+
+
+def run_agent(question: str) -> dict:
+    return app.invoke({"user_question": question})
+
+
+if __name__ == "__main__":
+    question = " ".join(sys.argv[1:]) or "Top 5 cities by number of completed rides"
+    result = run_agent(question)
+    for key in ("curated_ques", "generated_sql_query", "is_safe", "sql_query_execution_result", "final_answer"):
+        print(f"\n=== {key} ===\n{result.get(key)}")

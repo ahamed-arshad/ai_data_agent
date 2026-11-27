@@ -1,0 +1,15 @@
+[project]
+name = "data-agent"
+version = "0.1.0"
+description = "Ask questions about ride-hailing data in plain English: a LangGraph + Gemini agent that writes, checks and runs SQL on PostgreSQL."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dotenv>=0.9.9",
+    "langchain>=1.5.0",
+    "langchain-google-genai>=4.5.0",
+    "langgraph>=1.2.22",
+    "psycopg2-binary>=2.9.13",
+    "pydantic>=2.14.3",
+    "streamlit>=1.67.0",
+]

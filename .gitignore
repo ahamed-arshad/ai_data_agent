@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets & generated files
+.env
+test_schema_details.txt
+
+# Streamlit secrets
+.streamlit/secrets.toml
