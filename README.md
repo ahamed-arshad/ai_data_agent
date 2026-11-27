@@ -100,7 +100,7 @@ Python · LangGraph · LangChain · Google Gemini · PostgreSQL (Neon) · psycop
 
 ## Credits
 
-This project started from the YouTube tutorial **"Build Ola AI Data Agent | End-To-End Agentic AI Project For Beginners"**. On top of the tutorial, I added:
+This project started from Ansh Lamba's YouTube tutorial **[Build Ola AI Data Agent | End-To-End Agentic AI Project For Beginners](https://www.youtube.com/watch?v=7yOmi4IX-Rs)**. On top of the tutorial, I added:
 
 - **Safety:** a rule-based SQL guard, read-only DB sessions, a read-only DB user and a query timeout
 - **Reliability:** self-correcting retry on SQL errors and fail-fast LLM calls with model fallback
