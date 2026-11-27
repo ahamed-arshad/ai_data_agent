@@ -46,6 +46,15 @@ def generate_sql(state: AgentSchema) -> dict:
         [pick_llm("medium").with_structured_output(SQLDraft)]
     )
 
+    # Retry after a failed run: show the model its previous SQL and the database error so it can fix it
+    fix_section = ""
+    if state.sql_query_execution_result.startswith("ERROR"):
+        fix_section = (
+            "\n\nYOUR PREVIOUS SQL FAILED. Fix it.\n"
+            f"Previous SQL:\n{state.generated_sql_query}\n"
+            f"Database error:\n{state.sql_query_execution_result}"
+        )
+
     draft = llm.invoke(
         "You are a senior data analyst at a ride-hailing company. Using the PostgreSQL database below, "
         "first restate the user's question as a clear analytics question (keep their intent exactly; make implicit "
@@ -58,10 +67,15 @@ def generate_sql(state: AgentSchema) -> dict:
         "- If the user asks to change data, still write the SQL they asked for; a separate safety check will block it.\n\n"
         f"DATABASE SCHEMA:\n{state.prompt_query_context}\n\n"
         f"USER QUESTION: {state.user_question}"
+        f"{fix_section}"
     )
 
     query = re.sub(r"^```(?:sql)?\s*|\s*```$", "", draft.sql.strip(), flags=re.IGNORECASE).strip()
-    return {"curated_ques": draft.curated_ques.strip(), "generated_sql_query": query}
+    return {
+        "curated_ques": draft.curated_ques.strip(),
+        "generated_sql_query": query,
+        "sql_attempts": state.sql_attempts + 1,
+    }
 
 
 def check_safety(state: AgentSchema) -> dict:

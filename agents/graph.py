@@ -20,6 +20,14 @@ def route_after_safety(state: AgentSchema) -> str:
     return "execute_sql" if state.is_safe == "Yes" else "refuse"
 
 
+MAX_SQL_ATTEMPTS = 2  # first try + one retry after a SQL error
+
+
+def route_after_execute(state: AgentSchema) -> str:
+    failed = state.sql_query_execution_result.startswith("ERROR")
+    return "retry" if failed and state.sql_attempts < MAX_SQL_ATTEMPTS else "done"
+
+
 def build_graph(include_answer: bool = True):
     """
     include_answer=False stops after execute_sql so the UI can stream the final answer itself.
@@ -40,12 +48,17 @@ def build_graph(include_answer: bool = True):
     )
     graph.add_edge("refuse", END)
 
+    # After running: on a SQL error, go back to generate_sql once (it sees the error); otherwise finish
     if include_answer:
         graph.add_node("final_answer", final_answer)
-        graph.add_edge("execute_sql", "final_answer")
+        graph.add_conditional_edges(
+            "execute_sql", route_after_execute, {"retry": "generate_sql", "done": "final_answer"}
+        )
         graph.add_edge("final_answer", END)
     else:
-        graph.add_edge("execute_sql", END)
+        graph.add_conditional_edges(
+            "execute_sql", route_after_execute, {"retry": "generate_sql", "done": END}
+        )
 
     return graph.compile()
 

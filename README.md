@@ -19,6 +19,7 @@ graph TD;
     generate_sql --> check_safety
     check_safety -- safe --> execute_sql
     check_safety -- unsafe --> refuse
+    execute_sql -- SQL error, retry once --> generate_sql
     execute_sql --> final_answer
     final_answer --> END
     refuse --> END
@@ -29,7 +30,7 @@ graph TD;
 | `prompt_query_context` | Loads the live DB schema with sample rows (cached) | No |
 | `generate_sql` | Restates the question clearly **and** writes one PostgreSQL `SELECT` (structured output) | Yes (flash-lite, falls back to flash) |
 | `check_safety` | Rule-based guard: a single `SELECT`/`WITH` statement, no write or DDL keywords | No |
-| `execute_sql` | Runs in a **read-only** Postgres session with a 15 s timeout, returning at most 50 rows | No |
+| `execute_sql` | Runs in a **read-only** Postgres session with a 15 s timeout, returning at most 50 rows. On a SQL error, it sends the error back to `generate_sql` **once** to self-correct | No |
 | `final_answer` | Explains the result in plain English (streamed in the UI) | Yes (flash-lite) |
 | `refuse` | Explains that only read-only questions are supported | No |
 
