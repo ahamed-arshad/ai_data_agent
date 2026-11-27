@@ -1,10 +1,20 @@
 # Ola AI Data Agent
 
+[![Live demo](https://img.shields.io/badge/Live%20demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://aidataagent-hwc5pbw6fb9r6bzz8hohcj.streamlit.app)
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-agent-1C3C3C)
+![Gemini](https://img.shields.io/badge/Google-Gemini-4285F4?logo=google&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **Ask questions about ride-hailing data in plain English and get answers in seconds, with no SQL needed.**
 
-A LangGraph agent powered by Google Gemini reads the PostgreSQL schema, writes SQL, checks that it is read-only, runs it, and explains the result. The interface is a Streamlit chat app.
+👉 **Try it live:** https://aidataagent-hwc5pbw6fb9r6bzz8hohcj.streamlit.app
+(The free hosting sleeps when idle, so the first load may take about 30 seconds.)
 
-> "Which 5 cities have the most completed rides?" → SQL → `Montreal 2,105 · Toronto 2,067 · Winnipeg 2,064 …` → plain-English answer
+![Ola AI Data Agent answering "What is the total revenue by payment method?"](docs/app_screenshot.png)
+
+A LangGraph agent powered by Google Gemini reads the PostgreSQL schema, writes SQL, checks that it is read-only, runs it, and explains the result. The interface is a Streamlit chat app. Click **"How I got this"** under any answer to see the exact SQL it ran.
 
 ## The problem it solves
 
@@ -86,4 +96,19 @@ See [DEPLOY.md](DEPLOY.md) for setup with Neon (free Postgres) and Streamlit Com
 
 ## Tech stack
 
-Python · LangGraph · LangChain · Google Gemini · PostgreSQL · psycopg2 · Streamlit · uv
+Python · LangGraph · LangChain · Google Gemini · PostgreSQL (Neon) · psycopg2 · Streamlit (Community Cloud) · uv
+
+## Credits
+
+This project started from the YouTube tutorial **"Build Ola AI Data Agent | End-To-End Agentic AI Project For Beginners"**. On top of the tutorial, I added:
+
+- **Safety:** a rule-based SQL guard, read-only DB sessions, a read-only DB user and a query timeout
+- **Reliability:** self-correcting retry on SQL errors and fail-fast LLM calls with model fallback
+- **Quality:** an accuracy test suite against hand-written SQL (10/10)
+- **Speed:** the pipeline cut from 4 to 2 LLM calls per question, with a streamed answer
+- **Product:** a Streamlit chat UI with a step-by-step "How I got this" view and per-visitor limits
+- **Deployment:** live on Streamlit Community Cloud + Neon at zero cost
+
+## License
+
+[MIT](LICENSE)
