@@ -5,7 +5,7 @@ Total cost: **$0**. You need a GitHub account, and this repo must be pushed to G
 ## 1. Free cloud database (Neon)
 
 1. Sign up at https://neon.tech (the free plan is enough) and create a project.
-2. On the project dashboard, open **Connect** and copy the host, database, user and password.
+2. On the project dashboard, click **Connect**. Turn **Connection pooling off** to get the direct host (the one without `-pooler`), click **Show password**, and copy the host, database, user and password.
 3. On your PC, temporarily point `.env` at Neon:
    ```
    host=ep-xxxx.region.aws.neon.tech
@@ -32,7 +32,7 @@ Total cost: **$0**. You need a GitHub account, and this repo must be pushed to G
 2. Go to https://share.streamlit.io, sign in with GitHub, and click **Create app**.
 3. Choose your repo, branch `main`, and main file `main.py`.
 4. Open **Advanced settings**:
-   - Python version: **3.12** or newer.
+   - Python version: **3.14** (the version the project was tested with; 3.12+ also works).
    - Secrets: paste this (use the read-only user from step 1.5):
      ```toml
      gemini_api_key = "your-gemini-key"
