@@ -1,4 +1,4 @@
-# Ola AI Data Agent
+# AI Data Agent
 
 [![Live demo](https://img.shields.io/badge/Live%20demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://aidataagent-hwc5pbw6fb9r6bzz8hohcj.streamlit.app)
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
