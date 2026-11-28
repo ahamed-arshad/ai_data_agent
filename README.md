@@ -98,6 +98,10 @@ See [DEPLOY.md](DEPLOY.md) for setup with Neon (free Postgres) and Streamlit Com
 
 Python · LangGraph · LangChain · Google Gemini · PostgreSQL (Neon) · psycopg2 · Streamlit (Community Cloud) · uv
 
+## What's next
+
+V2 lets you ask questions about **your own data**: upload a file or connect a database, get charts that fit the question, bring your own AI key, and use it via an API or from AI assistants. See [ROADMAP.md](ROADMAP.md).
+
 ## Credits
 
 This project started from Ansh Lamba's YouTube tutorial **[Build Ola AI Data Agent | End-To-End Agentic AI Project For Beginners](https://www.youtube.com/watch?v=7yOmi4IX-Rs)**. On top of the tutorial, I added:
