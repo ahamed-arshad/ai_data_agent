@@ -54,6 +54,8 @@ class LLM(ABC):
 # USD per 1M tokens (input, output), from the providers' published prices (late 2026).
 # Used only to estimate cost in app.usage_events; the free Gemini tier is billed at $0.
 PRICES: dict[str, tuple[float, float]] = {
+    "claude-fable-5-2": (8.00, 40.00),
+    "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
     "gpt-6.1-terra": (1.00, 5.00),

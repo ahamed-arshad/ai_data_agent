@@ -6,7 +6,7 @@ import streamlit as st
 from agents.graph import app_without_answer as agent
 from agents.sql_analyst import stream_final_answer
 from utils.config import FREE_DAILY_LIMIT, MAX_QUESTIONS_PER_SESSION
-from utils.llm_pick import MODELS, PROVIDERS
+from utils.llm_pick import CLAUDE_TIERS, DEFAULT_CLAUDE_TIER, MODELS, PROVIDER_NAMES, PROVIDERS
 from utils.providers import LLMError
 from utils.usage import free_questions_used_today, try_use_free_question
 
@@ -42,7 +42,7 @@ def cached_free_used() -> int:
 def render_details(details: dict) -> None:
     if details.get("provider"):
         model = MODELS.get(details["provider"], {}).get("sql", "")
-        st.caption(f"Answered with {PROVIDERS.get(details['provider'], details['provider'])} ({model})")
+        st.caption(f"Answered with {PROVIDER_NAMES.get(details['provider'], details['provider'])} ({model})")
     if details.get("curated_ques"):
         st.markdown(f"**Curated question:** {details['curated_ques']}")
     if details.get("generated_sql_query"):
@@ -66,6 +66,17 @@ with st.sidebar:
     provider = st.segmented_control(
         "AI model", options=list(PROVIDERS), format_func=PROVIDERS.get, default="gemini", required=True, key="provider"
     )
+    # Which model actually runs. For Claude, the visitor also picks a level (Fable, Opus, Sonnet, Haiku).
+    model_choice = provider
+    if provider == "claude":
+        model_choice = st.selectbox(
+            "Claude model",
+            options=list(CLAUDE_TIERS),
+            format_func=CLAUDE_TIERS.get,
+            index=list(CLAUDE_TIERS).index(DEFAULT_CLAUDE_TIER),
+            key="claude_tier",
+            help="More accurate models cost more per question on your key. Opus is the best balance.",
+        )
     api_key = st.text_input(
         f"Your {PROVIDERS[provider].replace(' (free)', '')} API key",
         type="password",
@@ -134,7 +145,7 @@ if prompt:
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
-        state: dict = {"provider": provider}
+        state: dict = {"provider": model_choice}
         reason = blocked_reason()
         if reason:
             answer = reason
@@ -143,7 +154,7 @@ if prompt:
             run_config = {"configurable": {"api_key": api_key or None, "session_id": st.session_state.session_id}}
             try:
                 with st.status(":shimmer[Thinking]", type="compact") as status:
-                    updates = agent.stream({"user_question": prompt, "provider": provider}, config=run_config, stream_mode="updates")
+                    updates = agent.stream({"user_question": prompt, "provider": model_choice}, config=run_config, stream_mode="updates")
                     for update in updates:
                         for node, changes in update.items():
                             changes = changes or {}

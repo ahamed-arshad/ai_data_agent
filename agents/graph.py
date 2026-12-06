@@ -80,7 +80,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Ask the agent one question from the command line.")
     parser.add_argument("question", nargs="*", default=["Top 5 cities by number of completed rides"])
-    parser.add_argument("--provider", default="gemini", help="gemini | claude | openai | claude_haiku")
+    parser.add_argument("--provider", default="gemini", help="gemini | claude_fable | claude_opus | claude (Sonnet) | claude_haiku | openai")
     args = parser.parse_args()
     result = run_agent(" ".join(args.question), provider=args.provider)
     for key in ("curated_ques", "generated_sql_query", "is_safe", "sql_query_execution_result", "final_answer"):

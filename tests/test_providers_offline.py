@@ -127,7 +127,17 @@ def test_user_key_clients_are_not_cached():
     a = llm_pick.get_llm("answer", "claude", api_key=USER_KEY)
     b = llm_pick.get_llm("answer", "claude", api_key=USER_KEY)
     assert a is not b
-    assert a.model == "claude-haiku-5-5"
+    assert a.model == "claude-sonnet-5-5"
+
+
+@pytest.mark.parametrize("tier, sql_model", [
+    ("claude_fable", "claude-fable-5-2"), ("claude_opus", "claude-opus-5-5"),
+    ("claude", "claude-sonnet-5-5"), ("claude_haiku", "claude-haiku-5-5"),
+])
+def test_every_claude_level_builds_its_model_with_the_users_key(tier, sql_model):
+    llm = llm_pick.get_llm("sql", tier, api_key=USER_KEY)
+    assert llm.model == sql_model and llm.provider == "claude"
+    assert llm_pick.owner_key(tier) == config.ANTHROPIC_API_KEY
 
 
 def test_cost_estimates():

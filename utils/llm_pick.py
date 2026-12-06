@@ -26,31 +26,51 @@ PROVIDERS = {
 
 MODELS: dict[str, dict[str, str]] = {
     "gemini": {"sql": "gemini-3.5-flash-lite", "sql_fallback": "gemini-3.8-flash", "answer": "gemini-3.5-flash-lite"},
-    "claude": {"sql": "claude-sonnet-5-5", "sql_fallback": "claude-haiku-5-5", "answer": "claude-haiku-5-5"},
-    "openai": {"sql": "gpt-6.1-terra", "sql_fallback": "gpt-6-luna", "answer": "gpt-6-luna"},
-    # Not shown in the app: Claude Haiku 5.5 for every job, to test the cheapest Claude setup.
+    # Claude has four levels, picked in the sidebar (CLAUDE_TIERS). "claude" = Sonnet, the balanced one.
+    "claude_fable": {"sql": "claude-fable-5-2", "sql_fallback": "claude-opus-5-5", "answer": "claude-fable-5-2"},
+    "claude_opus": {"sql": "claude-opus-5-5", "sql_fallback": "claude-sonnet-5-5", "answer": "claude-opus-5-5"},
+    "claude": {"sql": "claude-sonnet-5-5", "sql_fallback": "claude-haiku-5-5", "answer": "claude-sonnet-5-5"},
     "claude_haiku": {"sql": "claude-haiku-5-5", "sql_fallback": "claude-haiku-5-5", "answer": "claude-haiku-5-5"},
+    "openai": {"sql": "gpt-6.1-terra", "sql_fallback": "gpt-6-luna", "answer": "gpt-6-luna"},
 }
 
-# Claude effort per job: SQL needs care; the answer is writing, not reasoning.
-CLAUDE_EFFORT = {"sql": "medium", "sql_fallback": "medium", "answer": "low"}
+# Claude levels shown in the sidebar, most accurate first.
+CLAUDE_TIERS = {
+    "claude_fable": "Fable 5.2 · most accurate",
+    "claude_opus": "Opus 5.5 · recommended",
+    "claude": "Sonnet 5.5 · balanced",
+    "claude_haiku": "Haiku 5.5 · cheapest",
+}
+DEFAULT_CLAUDE_TIER = "claude_opus"
+
+# Names used in captions ("Answered with ...").
+PROVIDER_NAMES = {**PROVIDERS, **{k: f"Claude {v.split(' · ')[0]}" for k, v in CLAUDE_TIERS.items()}}
+
+# Claude effort per job. SQL is where mistakes happen, so the top two levels think harder there.
+CLAUDE_EFFORT = {
+    "claude_fable": {"sql": "high", "sql_fallback": "high", "answer": "medium"},
+    "claude_opus": {"sql": "high", "sql_fallback": "high", "answer": "medium"},
+    "claude": {"sql": "medium", "sql_fallback": "medium", "answer": "low"},
+    "claude_haiku": {"sql": "medium", "sql_fallback": "medium", "answer": "low"},
+}
+
+
+def is_claude(provider: str) -> bool:
+    return provider in CLAUDE_TIERS
 
 
 def owner_key(provider: str) -> str | None:
-    return {
-        "gemini": config.GEMINI_API_KEY,
-        "claude": config.ANTHROPIC_API_KEY,
-        "claude_haiku": config.ANTHROPIC_API_KEY,
-        "openai": config.OPENAI_API_KEY,
-    }.get(provider)
+    if is_claude(provider):
+        return config.ANTHROPIC_API_KEY
+    return {"gemini": config.GEMINI_API_KEY, "openai": config.OPENAI_API_KEY}.get(provider)
 
 
 def _build(job: str, provider: str, api_key: str) -> LLM:
     model = MODELS[provider][job]
-    if provider in ("claude", "claude_haiku"):
+    if is_claude(provider):
         from utils.providers.claude import ClaudeLLM
 
-        return ClaudeLLM(model, api_key, effort=CLAUDE_EFFORT[job])
+        return ClaudeLLM(model, api_key, effort=CLAUDE_EFFORT[provider][job])
 
     from utils.providers.langchain_llm import LangChainLLM
 
@@ -75,7 +95,7 @@ def _build(job: str, provider: str, api_key: str) -> LLM:
 def _owner_llm(job: str, provider: str) -> LLM:
     key = owner_key(provider)
     if not key:
-        raise LLMError(f"No {PROVIDERS.get(provider, provider)} API key is set up. Add your own key in the sidebar.")
+        raise LLMError(f"No {PROVIDER_NAMES.get(provider, provider)} API key is set up. Add your own key in the sidebar.")
     return _build(job, provider, key)
 
 

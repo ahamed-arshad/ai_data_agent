@@ -54,7 +54,9 @@ class ClaudeLLM(LLM):
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
-        self.client = anthropic.Anthropic(api_key=api_key, timeout=90.0, max_retries=2)
+        # Fable and Opus think longer at high effort, so they get more time before a timeout.
+        timeout = 90.0 if ("sonnet" in model or "haiku" in model) else 240.0
+        self.client = anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=2)
 
     def _base(self, prompt: str) -> dict:
         return dict(

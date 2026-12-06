@@ -73,7 +73,7 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description="Accuracy + speed check for the SQL agent.")
-    parser.add_argument("--provider", default="gemini", help="gemini | claude | openai | claude_haiku")
+    parser.add_argument("--provider", default="gemini", help="gemini | claude_fable | claude_opus | claude (Sonnet) | claude_haiku | openai")
     provider = parser.parse_args().provider
     print(f"Provider: {provider}\n")
 
