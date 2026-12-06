@@ -8,6 +8,7 @@ One-off setup for the app's own tables (run as the database OWNER from .env).
   `public` stays out of its reach.
 
 Run:  uv run python -m utils.setup_app_db
+      uv run python -m utils.setup_app_db --reset-password   (if .env lost writer_password)
 """
 import os
 import secrets
@@ -33,12 +34,18 @@ def apply_migrations(cur) -> None:
         print(f"Applied {path.name}")
 
 
-def ensure_writer_role(cur) -> str | None:
-    """Create agent_writer if missing. Returns the new password, or None if it already existed."""
+def ensure_writer_role(cur, reset_password: bool = False) -> str | None:
+    """Create agent_writer if missing. Returns the new password, or None if it already existed.
+    With reset_password, an existing role gets a new password (use it if .env lost the old one)."""
     cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (WRITER,))
     if cur.fetchone():
-        print(f"Role {WRITER} already exists (password unchanged)")
-        return None
+        if not reset_password:
+            print(f"Role {WRITER} already exists (password unchanged; use --reset-password if .env lost it)")
+            return None
+        password = secrets.token_urlsafe(24)
+        cur.execute(sql.SQL("ALTER ROLE {} PASSWORD %s").format(sql.Identifier(WRITER)), (password,))
+        print(f"Reset the password of role {WRITER}")
+        return password
     password = secrets.token_urlsafe(24)
     cur.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD %s").format(sql.Identifier(WRITER)), (password,))
     print(f"Created role {WRITER}")
@@ -71,7 +78,7 @@ def main() -> None:
     try:
         with conn, conn.cursor() as cur:  # one transaction: all or nothing
             apply_migrations(cur)
-            password = ensure_writer_role(cur)
+            password = ensure_writer_role(cur, reset_password="--reset-password" in sys.argv)
             grant_writer(cur)
         if password:
             save_password(password)

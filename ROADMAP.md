@@ -6,7 +6,7 @@
 
 ## V2: steps 0–5 (launch together)
 - [x] **0. Setup and rename:** the project is now *AI Data Agent*
-- [ ] **1. AI providers + your own key:** Gemini flash-lite free by default; Claude (Sonnet 5.5 / Haiku 5.5) and OpenAI with your own key, kept only in your browser session; a daily cap protects the free quota
+- [x] **1. AI providers + your own key:** Gemini flash-lite free by default; Claude (Sonnet 5.5 / Haiku 5.5) and OpenAI with your own key, kept only in your browser session; a daily cap protects the free quota
 - [ ] **2. Sign-in and conversations:** Google sign-in, saved conversations with memory, and analyst-style answers (direct answer, breakdown, insights, caveats, follow-ups). Free users get 10 questions per chat, then an automatic detailed summary (optional in Settings). Summaries and reports on request, anytime.
 - [ ] **3. Upload files + data quality check:** CSV, Excel and Parquet, queried with DuckDB, locked so SQL can't read server files or websites. A quality card shows empty values, duplicates and odd values first.
 - [ ] **4. Schema Designer:** upload data and get ready-to-run DDL for PostgreSQL, MySQL, SQL Server, Snowflake, BigQuery, Redshift and MongoDB. You get an as-uploaded or normalized design, the reason for each choice, an ER diagram, verification against your data, and load scripts.
