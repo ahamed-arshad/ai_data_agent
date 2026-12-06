@@ -5,9 +5,11 @@ import streamlit as st
 
 from agents.graph import app_without_answer as agent
 from agents.sql_analyst import stream_chat_reply, stream_final_answer, stream_report
+from ui.data_panel import DATA_CHOICES, render_quality, uploaded_data
 from utils import conversations as store
 from utils.chat_memory import ANSWER_KINDS, build_history, build_transcript, count_answers
 from utils.config import FREE_DAILY_LIMIT, FREE_QUESTIONS_PER_CHAT
+from utils.database import DEMO_DESCRIPTION
 from utils.llm_pick import CLAUDE_TIERS, DEFAULT_CLAUDE_TIER, MODELS, PROVIDER_NAMES, PROVIDERS
 from utils.providers import LLMError
 from utils.usage import free_questions_used_today, try_use_free_question
@@ -34,6 +36,13 @@ SUGGESTIONS = {
     ":material/trending_up: Monthly ride trend": "How many completed rides were there each month?",
 }
 
+FILE_SUGGESTIONS = {
+    ":material/description: Describe my data": "Describe each table: what it seems to contain, its columns and how many rows it has.",
+    ":material/table_rows: First 10 rows": "Show the first 10 rows.",
+    ":material/leaderboard: Biggest categories": "For the main text column, which values appear most often?",
+    ":material/functions: Key numbers": "Give me the count, sum, average, minimum and maximum of each numeric column.",
+}
+
 KEY_HELP = {
     "gemini": "Optional. Without a key you use the free demo, which has daily and per-chat limits.",
     "claude": "Get one at platform.claude.com (API keys page).",
@@ -58,6 +67,8 @@ def sign_in_available() -> bool:
 
 
 def render_details(details: dict) -> None:
+    if details.get("data_source", "demo") != "demo":
+        st.caption(f"Data: {details['data_source']}")
     if details.get("provider"):
         model = MODELS.get(details["provider"], {}).get("sql", "")
         st.caption(f"Answered with {PROVIDER_NAMES.get(details['provider'], details['provider'])} ({model})")
@@ -199,8 +210,22 @@ using_free_demo = provider == "gemini" and not api_key
 # ---------------------------------------------------------------- chat
 
 st.title(":material/local_taxi: AI Data Agent")
-st.caption("Ask questions about riders, drivers, rides, payments and ratings. The agent writes and runs read-only SQL "
-           "for you. Ask for a summary or report of the chat at any time.")
+
+data_choice = st.segmented_control(
+    "Data", options=list(DATA_CHOICES), format_func=DATA_CHOICES.get, default="demo", required=True,
+    key="data_choice", on_change=start_new_chat, label_visibility="collapsed",
+)
+datasource = None  # None = the demo database
+if data_choice == "files":
+    datasource = uploaded_data(on_change=start_new_chat)
+    if datasource:
+        render_quality(datasource)
+else:
+    st.caption("Ask questions about riders, drivers, rides, payments and ratings. The agent writes and runs "
+               "read-only SQL for you. Ask for a summary or report of the chat at any time.")
+waiting_for_files = data_choice == "files" and datasource is None
+source_description = datasource.description if datasource else DEMO_DESCRIPTION
+source_label = "demo" if datasource is None else "your files: " + ", ".join(datasource.file_names)
 
 if ss.carried_summary and not ss.messages:
     with st.expander("Continuing from your previous chat. I remember its summary.", icon=":material/history:"):
@@ -229,13 +254,18 @@ if chat_full:
     st.button("Continue in a new chat", icon=":material/arrow_forward:", type="primary",
               on_click=start_new_chat, args=(ss.closing_summary,))
 
-prompt = st.chat_input("Ask a question about the ride data", submit_mode="disable", disabled=chat_full)
+prompt = st.chat_input(
+    "Upload a file above to start" if waiting_for_files
+    else "Ask a question about your data" if datasource else "Ask a question about the ride data",
+    submit_mode="disable", disabled=chat_full or waiting_for_files,
+)
 
-if not ss.messages and not chat_full:
+if not ss.messages and not chat_full and not waiting_for_files:
+    choices = FILE_SUGGESTIONS if datasource else SUGGESTIONS
     suggestions = st.empty()
-    selected = suggestions.pills("Try asking:", list(SUGGESTIONS), label_visibility="collapsed")
+    selected = suggestions.pills("Try asking:", list(choices), label_visibility="collapsed", key=f"pills_{data_choice}")
     if selected:
-        prompt = SUGGESTIONS[selected]
+        prompt = choices[selected]
     if prompt:
         suggestions.empty()
 
@@ -253,7 +283,7 @@ def blocked_reason() -> str | None:
     return None
 
 
-if prompt and not chat_full:
+if prompt and not chat_full and not waiting_for_files:
     history = build_history(ss.messages, ss.carried_summary)
     transcript = build_transcript(ss.messages, ss.carried_summary)
     remember({"role": "user", "content": prompt})
@@ -262,14 +292,14 @@ if prompt and not chat_full:
 
     key = api_key or None
     with st.chat_message("assistant"):
-        state: dict = {"provider": model_choice}
+        state: dict = {"provider": model_choice, "data_source": source_label}
         kind = "answer"
         reason = blocked_reason()
         if reason:
             answer, kind = reason, "notice"
             st.warning(answer)
         else:
-            run_config = {"configurable": {"api_key": key, "session_id": ss.session_id}}
+            run_config = {"configurable": {"api_key": key, "session_id": ss.session_id, "datasource": datasource}}
             try:
                 with st.status(":shimmer[Thinking]", type="compact") as status:
                     updates = agent.stream({"user_question": prompt, "provider": model_choice, "history": history},
@@ -294,11 +324,13 @@ if prompt and not chat_full:
                 intent = state.get("intent", "data")
                 if intent == "report":
                     kind = "report"
-                    answer = st.write_stream(stream_report(model_choice, prompt, transcript, "report", key, ss.session_id))
+                    answer = st.write_stream(stream_report(model_choice, prompt, transcript, "report", key, ss.session_id,
+                                                           description=source_description))
                     download_button(answer, key="dl_new")
                 elif intent == "chat":
                     kind = "chat"
-                    answer = st.write_stream(stream_chat_reply(model_choice, prompt, history, key, ss.session_id))
+                    answer = st.write_stream(stream_chat_reply(model_choice, prompt, history, key, ss.session_id,
+                                                               description=source_description))
                 elif state.get("final_answer"):  # refused: fixed message, no AI call
                     answer = state["final_answer"]
                     st.markdown(answer)
@@ -326,12 +358,13 @@ if prompt and not chat_full:
                 try:
                     summary = st.write_stream(stream_report(
                         model_choice, "Summarize this whole conversation in detail.",
-                        build_transcript(ss.messages, ss.carried_summary), "summary", None, ss.session_id))
+                        build_transcript(ss.messages, ss.carried_summary), "summary", None, ss.session_id,
+                        description=source_description))
                 except LLMError as e:
                     st.error(str(e))
             if summary:
                 remember({"role": "assistant", "content": summary, "kind": "summary",
-                          "details": {"provider": model_choice}})
+                          "details": {"provider": model_choice, "data_source": source_label}})
         ss.chat_closed, ss.closing_summary = True, summary
         if can_save and ss.conv_id:
             store.close_conversation(ss.conv_id, ss.user_id, summary)

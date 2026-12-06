@@ -2,7 +2,24 @@ import psycopg2
 from psycopg2 import sql
 
 
+DEMO_DESCRIPTION = (
+    "a ride-hailing company's PostgreSQL database: users (riders and drivers, with cities), vehicles, "
+    "rides (status, fares, distances, cancellations), payments (methods, amounts, status) and ratings"
+)
+
+
 class DatabaseUtil:
+    """The demo ride-hailing database in PostgreSQL. Same interface as utils.uploads.UploadedData."""
+
+    dialect = "PostgreSQL"
+    description = DEMO_DESCRIPTION
+    sql_rules = (
+        "- Use schema-qualified tables (public.<table>) and only columns that exist in the schema.\n"
+        "- Use the exact category values shown in the sample data (e.g. status, payment_status, user_type).\n"
+    )
+
+    def prompt_context(self) -> str:
+        return self.schema_details("public")
 
     def __init__(self, db_config, max_rows: int = 50):
         self.db_config = db_config

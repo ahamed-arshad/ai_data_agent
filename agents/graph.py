@@ -88,11 +88,12 @@ app_without_answer = build_graph(include_answer=False)
 
 
 def run_agent(question: str, provider: str = "gemini", api_key: str | None = None,
-              session_id: str | None = None, history: str = "") -> dict:
-    """Run the full agent. The API key goes in the run config, never in the graph state."""
+              session_id: str | None = None, history: str = "", datasource=None) -> dict:
+    """Run the full agent. The API key and the data source (uploaded files, or None for the demo
+    database) go in the run config, never in the graph state."""
     return app.invoke(
         {"user_question": question, "provider": provider, "history": history},
-        config={"configurable": {"api_key": api_key, "session_id": session_id}},
+        config={"configurable": {"api_key": api_key, "session_id": session_id, "datasource": datasource}},
     )
 
 

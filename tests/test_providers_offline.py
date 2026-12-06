@@ -38,7 +38,11 @@ class FakeLLM(LLM):
 
 
 class FakeDB:
-    def schema_details(self, schema):
+    dialect = "PostgreSQL"
+    description = "a test ride-hailing database"
+    sql_rules = "- Use public.<table>.\n"
+
+    def prompt_context(self):
         return "Table: vehicles\n  Column: is_active, Data Type: boolean"
 
     def execute_sql(self, query):

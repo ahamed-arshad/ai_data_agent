@@ -50,6 +50,10 @@ docstring-parser==0.18.0
     # via anthropic
 dotenv==0.9.9
     # via data-agent
+duckdb==2.0.1
+    # via data-agent
+et-xmlfile==2.0.0
+    # via openpyxl
 filetype==1.2.0
     # via langchain-google-genai
 google-auth==2.62.2
@@ -150,6 +154,8 @@ numpy==2.5.5
     #   streamlit
 openai==3.65.0
     # via langchain-openai
+openpyxl==3.1.5
+    # via data-agent
 opentelemetry-api==1.46.1
     # via anthropic
 orjson==3.13.0
@@ -173,7 +179,9 @@ protobuf==7.36.2
 psycopg2-binary==2.9.13
     # via data-agent
 pyarrow==26.0.1
-    # via streamlit
+    # via
+    #   data-agent
+    #   streamlit
 pyasn1==0.6.5
     # via pyasn1-modules
 pyasn1-modules==0.4.2
