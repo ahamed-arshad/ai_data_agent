@@ -12,7 +12,7 @@
 👉 **Try it live:** https://aidataagent-hwc5pbw6fb9r6bzz8hohcj.streamlit.app
 (The free hosting sleeps when idle, so the first load may take about 30 seconds.)
 
-![Ola AI Data Agent answering "What is the total revenue by payment method?"](docs/app_screenshot.png)
+![AI Data Agent answering "What is the total revenue by payment method?"](docs/app_screenshot.png)
 
 A LangGraph agent powered by Google Gemini reads the PostgreSQL schema, writes SQL, checks that it is read-only, runs it, and explains the result. The interface is a Streamlit chat app. Click **"How I got this"** under any answer to see the exact SQL it ran.
 

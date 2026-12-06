@@ -4,7 +4,7 @@ from agents.graph import app_without_answer as agent
 from agents.sql_analyst import stream_final_answer
 from utils.config import MAX_QUESTIONS_PER_SESSION
 
-st.set_page_config(page_title="Ola AI data agent", page_icon=":material/local_taxi:")
+st.set_page_config(page_title="AI Data Agent", page_icon=":material/local_taxi:")
 
 STEP_LABELS = {
     "prompt_query_context": "Reading the database schema",
@@ -34,7 +34,7 @@ def render_details(details: dict) -> None:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-st.title(":material/local_taxi: Ola AI data agent")
+st.title(":material/local_taxi: AI Data Agent")
 st.caption("Ask questions about riders, drivers, rides, payments and ratings. The agent writes and runs read-only SQL for you.")
 
 for msg in st.session_state.messages:
