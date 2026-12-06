@@ -6,6 +6,9 @@ from operator import add
 class AgentSchema(BaseModel):
     messages : Annotated[list,add] = Field(default_factory=list, description="List of messages to be processed by the agent")
     user_question : str = Field(..., description="Original user question")
+    # Which AI provider answers (gemini | claude | openai). The API key is NOT kept in the state:
+    # it travels in the run config (config["configurable"]["api_key"]) so it never gets saved or logged.
+    provider : str = Field("gemini", description="AI provider for this run")
     curated_ques : str = Field("", description="Curated user question")
     prompt_query_context : str = Field("", description="A detailed prompt with SQL DB context that will help agent to generate SQL query")
     is_safe : Literal["Yes","No"] = Field("No", description="Indicates if the generated query is safe to execute")

@@ -70,12 +70,19 @@ def matches(result: str, numbers, texts) -> bool:
 
 
 def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Accuracy + speed check for the SQL agent.")
+    parser.add_argument("--provider", default="gemini", help="gemini | claude | openai | claude_haiku")
+    provider = parser.parse_args().provider
+    print(f"Provider: {provider}\n")
+
     passed, total_time = 0, 0.0
     for question, correct_sql in CASES:
         numbers, texts = expected_values(correct_sql)
         start = time.perf_counter()
         try:
-            state = run_agent(question)
+            state = run_agent(question, provider=provider)
             result = state.get("sql_query_execution_result", "")
         except Exception as e:
             state, result = {}, f"EXCEPTION: {e}"

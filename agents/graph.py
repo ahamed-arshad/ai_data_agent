@@ -67,12 +67,21 @@ app = build_graph()
 app_without_answer = build_graph(include_answer=False)
 
 
-def run_agent(question: str) -> dict:
-    return app.invoke({"user_question": question})
+def run_agent(question: str, provider: str = "gemini", api_key: str | None = None, session_id: str | None = None) -> dict:
+    """Run the full agent. The API key goes in the run config, never in the graph state."""
+    return app.invoke(
+        {"user_question": question, "provider": provider},
+        config={"configurable": {"api_key": api_key, "session_id": session_id}},
+    )
 
 
 if __name__ == "__main__":
-    question = " ".join(sys.argv[1:]) or "Top 5 cities by number of completed rides"
-    result = run_agent(question)
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Ask the agent one question from the command line.")
+    parser.add_argument("question", nargs="*", default=["Top 5 cities by number of completed rides"])
+    parser.add_argument("--provider", default="gemini", help="gemini | claude | openai | claude_haiku")
+    args = parser.parse_args()
+    result = run_agent(" ".join(args.question), provider=args.provider)
     for key in ("curated_ques", "generated_sql_query", "is_safe", "sql_query_execution_result", "final_answer"):
         print(f"\n=== {key} ===\n{result.get(key)}")

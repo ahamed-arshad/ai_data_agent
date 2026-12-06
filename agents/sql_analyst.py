@@ -3,19 +3,33 @@ import re
 import sys
 from functools import lru_cache
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from utils.config import DB_CONFIG
 from utils.database import DatabaseUtil
-from utils.llm_pick import pick_llm
+from utils.llm_pick import get_llm
+from utils.providers import LLM, LLMError
+from utils.usage import record_usage
 from models.schema import AgentSchema
 
 
 @lru_cache(maxsize=1)
 def get_db() -> DatabaseUtil:
     return DatabaseUtil(DB_CONFIG)
+
+
+def _run_settings(config: RunnableConfig | None) -> tuple[str | None, str | None]:
+    """(api_key, session_id) from the run config. The key is never put in the graph state."""
+    configurable = (config or {}).get("configurable", {})
+    return configurable.get("api_key"), configurable.get("session_id")
+
+
+def _log(llm: LLM, job: str, api_key: str | None, session_id: str | None) -> None:
+    record_usage(provider=llm.provider, model=llm.model, job=job, own_key=bool(api_key),
+                 usage=llm.last_usage, session_id=session_id)
 
 
 FORBIDDEN_KEYWORDS = re.compile(
@@ -37,14 +51,10 @@ def prompt_query_context(state: AgentSchema) -> dict:
     return {"prompt_query_context": get_db().schema_details("public")}
 
 
-def generate_sql(state: AgentSchema) -> dict:
+def generate_sql(state: AgentSchema, config: RunnableConfig = None) -> dict:
     """One LLM call that both clarifies the question and writes the SQL."""
 
-    # lite model first: fast, scored 10/10 on tests/eval_agent.py, and has more free quota.
-    # If it fails (e.g. per-minute limit), fall back to the medium model.
-    llm = pick_llm("lower").with_structured_output(SQLDraft).with_fallbacks(
-        [pick_llm("medium").with_structured_output(SQLDraft)]
-    )
+    api_key, session_id = _run_settings(config)
 
     # Retry after a failed run: show the model its previous SQL and the database error so it can fix it
     fix_section = ""
@@ -55,7 +65,7 @@ def generate_sql(state: AgentSchema) -> dict:
             f"Database error:\n{state.sql_query_execution_result}"
         )
 
-    draft = llm.invoke(
+    prompt = (
         "You are a senior data analyst at a ride-hailing company. Using the PostgreSQL database below, "
         "first restate the user's question as a clear analytics question (keep their intent exactly; make implicit "
         "filters and metrics explicit; do not invent requirements), then write ONE query that answers it.\n\n"
@@ -70,7 +80,20 @@ def generate_sql(state: AgentSchema) -> dict:
         f"{fix_section}"
     )
 
-    query = re.sub(r"^```(?:sql)?\s*|\s*```$", "", draft.sql.strip(), flags=re.IGNORECASE).strip()
+    # The main SQL model first; if it fails (quota, outage), the provider's fallback model.
+    draft, last_error = None, None
+    for job in ("sql", "sql_fallback"):
+        try:
+            llm = get_llm(job, state.provider, api_key)
+            draft, _ = llm.structured(prompt, SQLDraft)
+            _log(llm, job, api_key, session_id)
+            break
+        except LLMError as e:
+            last_error = e
+    if draft is None:
+        raise last_error
+
+    query =re.sub(r"^```(?:sql)?\s*|\s*```$", "", draft.sql.strip(), flags=re.IGNORECASE).strip()
     return {
         "curated_ques": draft.curated_ques.strip(),
         "generated_sql_query": query,
@@ -110,23 +133,27 @@ def answer_prompt(question: str, sql_query: str, result: str) -> str:
     )
 
 
-def final_answer(state: AgentSchema) -> dict:
+def final_answer(state: AgentSchema, config: RunnableConfig = None) -> dict:
 
+    api_key, session_id = _run_settings(config)
+    llm = get_llm("answer", state.provider, api_key)
     prompt = answer_prompt(state.curated_ques or state.user_question, state.generated_sql_query, state.sql_query_execution_result)
-    return {"final_answer": pick_llm("lower").invoke(prompt).text.strip()}
+    answer = llm.text(prompt).text
+    _log(llm, "answer", api_key, session_id)
+    return {"final_answer": answer}
 
 
-def stream_final_answer(state: dict):
-    """Yield the answer token by token (used by the Streamlit UI)."""
+def stream_final_answer(state: dict, api_key: str | None = None, session_id: str | None = None):
+    """Yield the answer piece by piece (used by the Streamlit UI)."""
 
+    llm = get_llm("answer", state.get("provider", "gemini"), api_key)
     prompt = answer_prompt(
         state.get("curated_ques") or state.get("user_question", ""),
         state.get("generated_sql_query", ""),
         state.get("sql_query_execution_result", ""),
     )
-    for chunk in pick_llm("lower").stream(prompt):
-        if chunk.text:
-            yield chunk.text
+    yield from llm.stream(prompt)
+    _log(llm, "answer", api_key, session_id)
 
 
 REFUSAL = (
