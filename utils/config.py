@@ -61,5 +61,6 @@ WRITER_CONFIG = {**DB_CONFIG, "user": _writer_user, "password": _writer_password
 # Questions per day on the free demo key, across ALL visitors (protects the free Gemini quota).
 FREE_DAILY_LIMIT = int(get_setting("free_daily_limit", "200"))
 
-# Max questions one browser session may ask (protects the free Gemini quota on a public app)
-MAX_QUESTIONS_PER_SESSION = int(get_setting("max_questions_per_session", "15"))
+# Free demo: questions per chat. At the last one the chat closes (with an automatic summary if the
+# user keeps that setting on) and they can continue in a new chat. Own-key users have no limit.
+FREE_QUESTIONS_PER_CHAT = int(get_setting("free_questions_per_chat", "10"))

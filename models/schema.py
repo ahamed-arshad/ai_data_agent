@@ -9,6 +9,10 @@ class AgentSchema(BaseModel):
     # Which AI provider answers (gemini | claude | openai). The API key is NOT kept in the state:
     # it travels in the run config (config["configurable"]["api_key"]) so it never gets saved or logged.
     provider : str = Field("gemini", description="AI provider for this run")
+    # Earlier turns of this chat (and the summary carried from a previous chat), so follow-ups work.
+    history : str = Field("", description="Short text of the conversation so far")
+    # What the message is: a question about the data, a request for a summary/report, or small talk.
+    intent : Literal["data", "report", "chat"] = Field("data", description="Kind of message, set by the router")
     curated_ques : str = Field("", description="Curated user question")
     prompt_query_context : str = Field("", description="A detailed prompt with SQL DB context that will help agent to generate SQL query")
     is_safe : Literal["Yes","No"] = Field("No", description="Indicates if the generated query is safe to execute")

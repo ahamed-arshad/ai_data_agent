@@ -13,7 +13,7 @@ dependencies = [
     "langgraph>=1.2.22",
     "psycopg2-binary>=2.9.13",
     "pydantic>=2.14.3",
-    "streamlit>=1.67.0",
+    "streamlit[auth]>=1.67.0",
 ]
 
 [dependency-groups]

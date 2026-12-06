@@ -13,20 +13,23 @@ USER_KEY = "sk-test-USER-KEY-123"
 
 
 class FakeLLM(LLM):
-    def __init__(self, provider, model, fail=False):
+    def __init__(self, provider, model, fail=False, intent="data", prompts=None):
         super().__init__()
-        self.provider, self.model, self.fail = provider, model, fail
+        self.provider, self.model, self.fail, self.intent = provider, model, fail, intent
+        self.prompts = prompts if prompts is not None else []
 
     def text(self, prompt):
+        self.prompts.append(prompt)
         self.last_usage = Usage(100, 20)
         return LLMResult("There are 2,697 active vehicles.", self.last_usage)
 
     def structured(self, prompt, schema):
+        self.prompts.append(prompt)
         if self.fail:
             raise LLMError("quota")
         self.last_usage = Usage(2000, 80)
-        return schema(curated_ques="How many vehicles are active?",
-                      sql="SELECT COUNT(*) AS n FROM public.vehicles WHERE is_active"), self.last_usage
+        sql = "SELECT COUNT(*) AS n FROM public.vehicles WHERE is_active" if self.intent == "data" else ""
+        return schema(intent=self.intent, curated_ques="How many vehicles are active?", sql=sql), self.last_usage
 
     def stream(self, prompt):
         yield "There are "
@@ -44,12 +47,13 @@ class FakeDB:
 
 @pytest.fixture
 def fake(monkeypatch):
-    calls = {"get_llm": [], "usage": []}
+    calls = {"get_llm": [], "usage": [], "prompts": [], "intent": "data"}
     failing_jobs = set()
 
     def fake_get_llm(job, provider="gemini", api_key=None):
         calls["get_llm"].append((job, provider, api_key))
-        return FakeLLM(provider, f"{provider}-{job}", fail=job in failing_jobs)
+        return FakeLLM(provider, f"{provider}-{job}", fail=job in failing_jobs,
+                       intent=calls["intent"], prompts=calls["prompts"])
 
     monkeypatch.setattr(sa, "get_llm", fake_get_llm)
     monkeypatch.setattr(sa, "get_db", lambda: FakeDB())

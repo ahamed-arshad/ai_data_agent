@@ -20,6 +20,8 @@ attrs==26.1.0
     # via
     #   jsonschema
     #   referencing
+authlib==1.9.11
+    # via streamlit
 certifi==2026.10.23
     # via
     #   httpcore
@@ -36,7 +38,10 @@ click==8.5.1
     #   streamlit
     #   uvicorn
 cryptography==50.0.2
-    # via google-auth
+    # via
+    #   authlib
+    #   google-auth
+    #   joserfc
 distro==1.9.0
     # via
     #   google-genai
@@ -64,6 +69,7 @@ httpx==0.28.1
     # via
     #   langchain-core
     #   langgraph-sdk
+    #   streamlit
 httpx2==2.16.0
     # via
     #   anthropic
@@ -88,6 +94,8 @@ jiter==0.19.0
     # via
     #   anthropic
     #   openai
+joserfc==1.8.0
+    # via authlib
 jsonpatch==1.47
     # via langchain-core
 jsonpointer==3.12

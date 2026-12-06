@@ -4,8 +4,10 @@ import uuid
 import streamlit as st
 
 from agents.graph import app_without_answer as agent
-from agents.sql_analyst import stream_final_answer
-from utils.config import FREE_DAILY_LIMIT, MAX_QUESTIONS_PER_SESSION
+from agents.sql_analyst import stream_chat_reply, stream_final_answer, stream_report
+from utils import conversations as store
+from utils.chat_memory import ANSWER_KINDS, build_history, build_transcript, count_answers
+from utils.config import FREE_DAILY_LIMIT, FREE_QUESTIONS_PER_CHAT
 from utils.llm_pick import CLAUDE_TIERS, DEFAULT_CLAUDE_TIER, MODELS, PROVIDER_NAMES, PROVIDERS
 from utils.providers import LLMError
 from utils.usage import free_questions_used_today, try_use_free_question
@@ -19,6 +21,11 @@ STEP_LABELS = {
     "execute_sql": "Running the query",
     "refuse": "Query blocked",
 }
+INTENT_LABELS = {
+    "data": "A question about the data",
+    "report": "A request for a summary or report of this chat",
+    "chat": "A chat message, no data needed",
+}
 
 SUGGESTIONS = {
     ":material/payments: Revenue by payment method": "What is the total revenue by payment method?",
@@ -28,15 +35,26 @@ SUGGESTIONS = {
 }
 
 KEY_HELP = {
-    "gemini": "Optional. Without a key you use the free demo, which has a daily limit.",
+    "gemini": "Optional. Without a key you use the free demo, which has daily and per-chat limits.",
     "claude": "Get one at platform.claude.com (API keys page).",
     "openai": "Get one at platform.openai.com (API keys page).",
 }
 
 
+
+# ---------------------------------------------------------------- helpers
+
 @st.cache_data(ttl=60, show_spinner=False)
 def cached_free_used() -> int:
     return free_questions_used_today()
+
+
+def sign_in_available() -> bool:
+    """Google sign-in works only when [auth] is set in .streamlit/secrets.toml (or Streamlit Cloud secrets)."""
+    try:
+        return bool(st.secrets["auth"].get("client_id") and st.secrets["auth"].get("client_secret"))
+    except Exception:  # no secrets file, or no [auth] section yet
+        return False
 
 
 def render_details(details: dict) -> None:
@@ -51,17 +69,94 @@ def render_details(details: dict) -> None:
         st.text(details["sql_query_execution_result"])
 
 
-def forget_key(provider: str) -> None:
-    st.session_state[f"api_key_{provider}"] = ""
+def download_button(content: str, key: str) -> None:
+    st.download_button("Download as Markdown", data=content, file_name="ai-data-agent-report.md",
+                       mime="text/markdown", icon=":material/download:", key=key)
 
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-if "session_id" not in st.session_state:
-    st.session_state.session_id = uuid.uuid4().hex
+# ---------------------------------------------------------------- session + account
 
-# ---------------------------------------------------------------- sidebar: model + key
+ss = st.session_state
+for name, default in {
+    "messages": [], "session_id": uuid.uuid4().hex, "conv_id": None, "chat_closed": False,
+    "carried_summary": "", "closing_summary": "", "user_id": None, "auto_summary": True,
+}.items():
+    ss.setdefault(name, default)
+
+SIGN_IN = sign_in_available()
+signed_in = SIGN_IN and st.user.is_logged_in
+if signed_in and ss.user_id is None:
+    ss.user_id = store.upsert_user(st.user.email, getattr(st.user, "name", None))
+    if ss.user_id:
+        ss.auto_summary = store.get_settings(ss.user_id).get("auto_summary", True)
+can_save = bool(signed_in and ss.user_id)
+
+
+def start_new_chat(carry: str = "") -> None:
+    ss.messages, ss.conv_id, ss.chat_closed = [], None, False
+    ss.carried_summary, ss.closing_summary = carry, ""
+
+
+def open_chat(conv_id: str) -> None:
+    conv = store.load_conversation(conv_id, ss.user_id)
+    if conv:
+        ss.messages, ss.conv_id, ss.chat_closed = conv["messages"], conv_id, conv["closed"]
+        ss.carried_summary, ss.closing_summary = conv["carried_summary"] or "", conv["summary"] or ""
+
+
+def delete_chat(conv_id: str) -> None:
+    store.delete_conversation(conv_id, ss.user_id)
+    if ss.conv_id == conv_id:
+        start_new_chat()
+
+
+def save_settings() -> None:
+    if can_save:
+        store.save_settings(ss.user_id, {"auto_summary": ss.auto_summary})
+
+
+def remember(message: dict) -> None:
+    """Add a message to this chat, and save it for signed-in users."""
+    ss.messages.append(message)
+    if not can_save:
+        return
+    if ss.conv_id is None:
+        first_question = next((m["content"] for m in ss.messages if m["role"] == "user"), "New chat")
+        ss.conv_id = store.create_conversation(ss.user_id, store.make_title(first_question), ss.carried_summary)
+    if ss.conv_id:
+        store.add_message(ss.conv_id, ss.user_id, message["role"], message["content"],
+                          message.get("kind", "answer"), message.get("details"))
+
+
+# ---------------------------------------------------------------- sidebar
+
 with st.sidebar:
+    if signed_in:
+        st.caption(f":material/account_circle: Signed in as **{getattr(st.user, 'name', None) or st.user.email}**")
+        if st.button("Sign out", icon=":material/logout:", width="stretch"):
+            st.logout()
+    elif SIGN_IN:
+        if st.button("Sign in with Google", icon=":material/login:", width="stretch"):
+            st.login()
+        st.caption("Sign in to save your chats. You can also just start asking as a guest.")
+
+    st.button("New chat", icon=":material/add_comment:", on_click=start_new_chat, width="stretch")
+
+    if can_save:
+        chats = store.list_conversations(ss.user_id)
+        if chats:
+            st.subheader("Your chats")
+            for chat in chats:
+                left, right = st.columns([5, 1], vertical_alignment="center")
+                left.button(chat["title"], key=f"open_{chat['id']}", on_click=open_chat, args=(chat["id"],),
+                            type="primary" if chat["id"] == ss.conv_id else "tertiary", width="stretch",
+                            icon=":material/lock:" if chat["closed"] else None)
+                right.button(":material/delete:", key=f"del_{chat['id']}", on_click=delete_chat,
+                             args=(chat["id"],), type="tertiary", help="Delete this chat")
+    elif not SIGN_IN:
+        st.caption(":material/info: Chats aren't saved in this version of the app.")
+
+    st.divider()
     st.header("Settings")
     provider = st.segmented_control(
         "AI model", options=list(PROVIDERS), format_func=PROVIDERS.get, default="gemini", required=True, key="provider"
@@ -85,39 +180,58 @@ with st.sidebar:
         placeholder="Optional" if provider == "gemini" else "Required for this model",
     ).strip()
     if api_key:
-        st.button("Forget my key", icon=":material/key_off:", on_click=forget_key, args=(provider,), width="stretch")
+        st.button("Forget my key", icon=":material/key_off:", on_click=lambda: ss.update({f"api_key_{provider}": ""}),
+                  width="stretch")
         st.caption(":material/lock: Using your own key. It stays in this browser tab only and is never saved or logged.")
     elif provider == "gemini":
         free_status = st.empty()  # filled at the end of the run, after this question is counted
     else:
         st.caption(":material/info: Paste your key to use this model. It stays in this browser tab only.")
 
+    st.toggle(
+        f"Auto-summary at {FREE_QUESTIONS_PER_CHAT} questions", key="auto_summary", on_change=save_settings,
+        help=f"On the free demo a chat holds {FREE_QUESTIONS_PER_CHAT} questions. With this on, the last answer "
+             "is followed by a detailed summary of the chat, which carries over to your next chat.",
+    )
+
 using_free_demo = provider == "gemini" and not api_key
 
 # ---------------------------------------------------------------- chat
+
 st.title(":material/local_taxi: AI Data Agent")
-st.caption("Ask questions about riders, drivers, rides, payments and ratings. The agent writes and runs read-only SQL for you.")
+st.caption("Ask questions about riders, drivers, rides, payments and ratings. The agent writes and runs read-only SQL "
+           "for you. Ask for a summary or report of the chat at any time.")
 
-for msg in st.session_state.messages:
+if ss.carried_summary and not ss.messages:
+    with st.expander("Continuing from your previous chat. I remember its summary.", icon=":material/history:"):
+        st.markdown(ss.carried_summary)
+
+for i, msg in enumerate(ss.messages):
     with st.chat_message(msg["role"]):
-        if msg.get("details"):
+        details = msg.get("details") or {}
+        if details.get("generated_sql_query") or details.get("provider"):
             with st.expander("How I got this", type="compact"):
-                render_details(msg["details"])
+                render_details(details)
         st.markdown(msg["content"])
+        if msg.get("kind") in ("report", "summary"):
+            download_button(msg["content"], key=f"dl_{i}")
 
-questions_asked = sum(1 for m in st.session_state.messages if m["role"] == "user")
-limit_reached = using_free_demo and questions_asked >= MAX_QUESTIONS_PER_SESSION
+answered = count_answers(ss.messages)
+chat_full = ss.chat_closed or (using_free_demo and answered >= FREE_QUESTIONS_PER_CHAT)
 
-if limit_reached:
+if chat_full:
     st.info(
-        f"The free demo allows {MAX_QUESTIONS_PER_SESSION} questions per visit. "
-        "Add your own API key in the sidebar to keep going.",
-        title="Question limit reached",
+        f"This chat reached the free demo's limit of {FREE_QUESTIONS_PER_CHAT} questions. "
+        + ("Continue in a new chat: I'll bring the summary with me. " if ss.closing_summary else "Continue in a new chat. ")
+        + "Or add your own API key in the sidebar for unlimited questions.",
+        title="Chat complete", icon=":material/task_alt:",
     )
+    st.button("Continue in a new chat", icon=":material/arrow_forward:", type="primary",
+              on_click=start_new_chat, args=(ss.closing_summary,))
 
-prompt = st.chat_input("Ask a question about the ride data", submit_mode="disable", disabled=limit_reached)
+prompt = st.chat_input("Ask a question about the ride data", submit_mode="disable", disabled=chat_full)
 
-if not st.session_state.messages and not limit_reached:
+if not ss.messages and not chat_full:
     suggestions = st.empty()
     selected = suggestions.pills("Try asking:", list(SUGGESTIONS), label_visibility="collapsed")
     if selected:
@@ -139,52 +253,92 @@ def blocked_reason() -> str | None:
     return None
 
 
-if prompt:
-    st.session_state.messages.append({"role": "user", "content": prompt})
+if prompt and not chat_full:
+    history = build_history(ss.messages, ss.carried_summary)
+    transcript = build_transcript(ss.messages, ss.carried_summary)
+    remember({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
+    key = api_key or None
     with st.chat_message("assistant"):
         state: dict = {"provider": model_choice}
+        kind = "answer"
         reason = blocked_reason()
         if reason:
-            answer = reason
+            answer, kind = reason, "notice"
             st.warning(answer)
         else:
-            run_config = {"configurable": {"api_key": api_key or None, "session_id": st.session_state.session_id}}
+            run_config = {"configurable": {"api_key": key, "session_id": ss.session_id}}
             try:
                 with st.status(":shimmer[Thinking]", type="compact") as status:
-                    updates = agent.stream({"user_question": prompt, "provider": model_choice}, config=run_config, stream_mode="updates")
+                    updates = agent.stream({"user_question": prompt, "provider": model_choice, "history": history},
+                                           config=run_config, stream_mode="updates")
                     for update in updates:
                         for node, changes in update.items():
                             changes = changes or {}
                             state.update(changes)
                             with st.status(STEP_LABELS.get(node, node), type="step", state="complete"):
                                 if node == "generate_sql":
-                                    st.write(changes.get("curated_ques", ""))
-                                    st.code(changes.get("generated_sql_query", ""), language="sql")
+                                    if changes.get("intent", "data") == "data":
+                                        st.write(changes.get("curated_ques", ""))
+                                        st.code(changes.get("generated_sql_query", ""), language="sql")
+                                    else:
+                                        st.write(INTENT_LABELS.get(changes.get("intent"), ""))
                                 elif node == "check_safety":
                                     st.write("Safe to run" if changes.get("is_safe") == "Yes" else "Not a read-only query")
                                 elif node == "execute_sql":
                                     st.text(changes.get("sql_query_execution_result", ""))
                     status.update(label="How I got this", state="complete")
 
-                if state.get("final_answer"):  # refused: fixed message, no AI call
+                intent = state.get("intent", "data")
+                if intent == "report":
+                    kind = "report"
+                    answer = st.write_stream(stream_report(model_choice, prompt, transcript, "report", key, ss.session_id))
+                    download_button(answer, key="dl_new")
+                elif intent == "chat":
+                    kind = "chat"
+                    answer = st.write_stream(stream_chat_reply(model_choice, prompt, history, key, ss.session_id))
+                elif state.get("final_answer"):  # refused: fixed message, no AI call
                     answer = state["final_answer"]
                     st.markdown(answer)
                 else:
-                    answer = st.write_stream(stream_final_answer(state, api_key or None, st.session_state.session_id))
-                    state["final_answer"] = answer
+                    answer = st.write_stream(stream_final_answer(state, key, ss.session_id))
+                state["final_answer"] = answer
             except LLMError as e:  # quota, bad key, refusal: a message that's safe to show
-                answer = str(e)
+                answer, kind = str(e), "notice"
                 st.error(answer)
             except Exception:
                 logging.exception("Answering failed")  # server log only; the user sees a plain message
-                answer = "Something went wrong while answering. Please try again."
+                answer, kind = "Something went wrong while answering. Please try again.", "notice"
                 st.error(answer)
 
-    st.session_state.messages.append({"role": "assistant", "content": answer, "details": state})
+    remember({"role": "assistant", "content": answer, "kind": kind, "details": state})
+
+    # Free demo: the chat closes after its last question, with a detailed summary if the setting is on.
+    answered += kind in ANSWER_KINDS
+    if using_free_demo and answered >= FREE_QUESTIONS_PER_CHAT:
+        summary = ""
+        if ss.auto_summary:
+            with st.chat_message("assistant"):
+                st.markdown(f"That was question {FREE_QUESTIONS_PER_CHAT} of this chat, so here's a detailed summary "
+                            "of everything we found.")
+                try:
+                    summary = st.write_stream(stream_report(
+                        model_choice, "Summarize this whole conversation in detail.",
+                        build_transcript(ss.messages, ss.carried_summary), "summary", None, ss.session_id))
+                except LLMError as e:
+                    st.error(str(e))
+            if summary:
+                remember({"role": "assistant", "content": summary, "kind": "summary",
+                          "details": {"provider": model_choice}})
+        ss.chat_closed, ss.closing_summary = True, summary
+        if can_save and ss.conv_id:
+            store.close_conversation(ss.conv_id, ss.user_id, summary)
+        st.rerun()
 
 if using_free_demo:
     left = max(FREE_DAILY_LIMIT - cached_free_used(), 0)
-    free_status.caption(f":material/redeem: Free demo: **{left}** of {FREE_DAILY_LIMIT} questions left today (shared by all visitors).")
+    chat_left = max(FREE_QUESTIONS_PER_CHAT - answered, 0)
+    free_status.caption(f":material/redeem: Free demo: **{chat_left}** of {FREE_QUESTIONS_PER_CHAT} questions left in "
+                        f"this chat · **{left}** of {FREE_DAILY_LIMIT} left today for all visitors.")

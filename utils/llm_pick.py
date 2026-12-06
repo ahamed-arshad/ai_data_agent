@@ -4,9 +4,9 @@ Which AI model does which job, for each provider.
     get_llm("sql", provider="claude", api_key=user_key)
 
 Jobs:
-- "sql"          writes the SQL (needs the most accuracy)
+- "sql"          sorts the message (data / report / small talk) and writes the SQL
 - "sql_fallback" used if the "sql" model fails (quota, outage)
-- "answer"       writes the analyst-style answer
+- "answer"       writes the analyst-style answer, reports and small-talk replies
 
 A user's own key is passed in per call and never stored. Without one, the app owner's key
 from .env / Streamlit secrets is used (for Gemini that's the free demo key).
@@ -25,12 +25,17 @@ PROVIDERS = {
 }
 
 MODELS: dict[str, dict[str, str]] = {
-    "gemini": {"sql": "gemini-3.5-flash-lite", "sql_fallback": "gemini-3.8-flash", "answer": "gemini-3.5-flash-lite"},
+    "gemini": {"sql": "gemini-3.5-flash-lite",
+               "sql_fallback": "gemini-3.8-flash", "answer": "gemini-3.5-flash-lite"},
     # Claude has four levels, picked in the sidebar (CLAUDE_TIERS). "claude" = Sonnet, the balanced one.
-    "claude_fable": {"sql": "claude-fable-5-2", "sql_fallback": "claude-opus-5-5", "answer": "claude-fable-5-2"},
-    "claude_opus": {"sql": "claude-opus-5-5", "sql_fallback": "claude-sonnet-5-5", "answer": "claude-opus-5-5"},
-    "claude": {"sql": "claude-sonnet-5-5", "sql_fallback": "claude-haiku-5-5", "answer": "claude-sonnet-5-5"},
-    "claude_haiku": {"sql": "claude-haiku-5-5", "sql_fallback": "claude-haiku-5-5", "answer": "claude-haiku-5-5"},
+    "claude_fable": {"sql": "claude-fable-5-2",
+                     "sql_fallback": "claude-opus-5-5", "answer": "claude-fable-5-2"},
+    "claude_opus": {"sql": "claude-opus-5-5",
+                    "sql_fallback": "claude-sonnet-5-5", "answer": "claude-opus-5-5"},
+    "claude": {"sql": "claude-sonnet-5-5",
+               "sql_fallback": "claude-haiku-5-5", "answer": "claude-sonnet-5-5"},
+    "claude_haiku": {"sql": "claude-haiku-5-5",
+                     "sql_fallback": "claude-haiku-5-5", "answer": "claude-haiku-5-5"},
     "openai": {"sql": "gpt-6.1-terra", "sql_fallback": "gpt-6-luna", "answer": "gpt-6-luna"},
 }
 
