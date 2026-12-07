@@ -6,6 +6,7 @@ import streamlit as st
 from agents.graph import app_without_answer as agent
 from agents.sql_analyst import stream_chat_reply, stream_final_answer, stream_report
 from ui.data_panel import DATA_CHOICES, render_quality, uploaded_data
+from ui.designer_panel import render_designer
 from utils import conversations as store
 from utils.chat_memory import ANSWER_KINDS, build_history, build_transcript, count_answers
 from utils.config import FREE_DAILY_LIMIT, FREE_QUESTIONS_PER_CHAT
@@ -35,6 +36,8 @@ SUGGESTIONS = {
     ":material/cancel: Cancellation reasons": "Break down cancelled rides by cancellation reason",
     ":material/trending_up: Monthly ride trend": "How many completed rides were there each month?",
 }
+
+MODES = {"ask": ":material/forum: Ask questions", "design": ":material/schema: Design a schema"}
 
 FILE_SUGGESTIONS = {
     ":material/description: Describe my data": "Describe each table: what it seems to contain, its columns and how many rows it has.",
@@ -207,9 +210,46 @@ with st.sidebar:
 
 using_free_demo = provider == "gemini" and not api_key
 
-# ---------------------------------------------------------------- chat
+
+def blocked_reason() -> str | None:
+    """Why this question can't run right now, or None if it can."""
+    if provider != "gemini" and not api_key:
+        return f"To use {PROVIDERS[provider]}, paste your API key in the sidebar, or switch to Gemini (free)."
+    if using_free_demo:
+        allowed, _ = try_use_free_question()
+        cached_free_used.clear()
+        if not allowed:
+            return (f"The free demo has used all {FREE_DAILY_LIMIT} questions for today. "
+                    "Add your own API key in the sidebar, or come back tomorrow.")
+    return None
+
+
+def show_free_status(chat_left: int | None = None) -> None:
+    """The sidebar line with what's left of the free demo (filled last, after this run's use is counted)."""
+    if not using_free_demo:
+        return
+    left = max(FREE_DAILY_LIMIT - cached_free_used(), 0)
+    chat = (f"**{chat_left}** of {FREE_QUESTIONS_PER_CHAT} questions left in this chat · " if chat_left is not None else "")
+    free_status.caption(f":material/redeem: Free demo: {chat}**{left}** of {FREE_DAILY_LIMIT} left today for all visitors.")
+
+
+# ---------------------------------------------------------------- page
 
 st.title(":material/local_taxi: AI Data Agent")
+mode = st.segmented_control(
+    "Mode", options=list(MODES), format_func=MODES.get, default="ask", required=True, key="mode",
+    label_visibility="collapsed",
+)
+
+if mode == "design":  # Schema Designer: needs uploaded files
+    designer_data = uploaded_data(on_change=start_new_chat)
+    if designer_data:
+        render_quality(designer_data)
+    render_designer(designer_data, model_choice, api_key or None, ss.session_id, blocked_reason)
+    show_free_status()
+    st.stop()
+
+# ---------------------------------------------------------------- chat
 
 data_choice = st.segmented_control(
     "Data", options=list(DATA_CHOICES), format_func=DATA_CHOICES.get, default="demo", required=True,
@@ -269,18 +309,6 @@ if not ss.messages and not chat_full and not waiting_for_files:
     if prompt:
         suggestions.empty()
 
-
-def blocked_reason() -> str | None:
-    """Why this question can't run right now, or None if it can."""
-    if provider != "gemini" and not api_key:
-        return f"To use {PROVIDERS[provider]}, paste your API key in the sidebar, or switch to Gemini (free)."
-    if using_free_demo:
-        allowed, _ = try_use_free_question()
-        cached_free_used.clear()
-        if not allowed:
-            return (f"The free demo has used all {FREE_DAILY_LIMIT} questions for today. "
-                    "Add your own API key in the sidebar, or come back tomorrow.")
-    return None
 
 
 if prompt and not chat_full and not waiting_for_files:
@@ -370,8 +398,4 @@ if prompt and not chat_full and not waiting_for_files:
             store.close_conversation(ss.conv_id, ss.user_id, summary)
         st.rerun()
 
-if using_free_demo:
-    left = max(FREE_DAILY_LIMIT - cached_free_used(), 0)
-    chat_left = max(FREE_QUESTIONS_PER_CHAT - answered, 0)
-    free_status.caption(f":material/redeem: Free demo: **{chat_left}** of {FREE_QUESTIONS_PER_CHAT} questions left in "
-                        f"this chat · **{left}** of {FREE_DAILY_LIMIT} left today for all visitors.")
+show_free_status(max(FREE_QUESTIONS_PER_CHAT - answered, 0))
