@@ -23,7 +23,7 @@ import duckdb
 import pandas as pd
 
 MAX_FILES = 5
-MAX_FILE_MB = 25
+MAX_FILE_MB = 10  # free hosting has ~1 GB RAM shared by all visitors
 SAMPLE_ROWS = 20          # rows per table shown to the AI (the privacy note says "up to 20")
 MAX_CELL_CHARS = 80       # long text cells are cut in the AI's sample
 QUERY_TIMEOUT_S = 15
@@ -72,7 +72,7 @@ class UploadedData:
             raise UploadError(f"Upload at most {MAX_FILES} files at a time.")
         self.max_rows = max_rows
         self._lock = threading.Lock()
-        self.con = duckdb.connect(":memory:", config={"threads": 2, "memory_limit": "400MB"})
+        self.con = duckdb.connect(":memory:", config={"threads": 2, "memory_limit": "150MB"})
         self.tables: list[TableInfo] = []
         try:
             for name, data in files:
