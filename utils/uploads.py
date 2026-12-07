@@ -188,6 +188,21 @@ class UploadedData:
             lines.append(f"... (truncated to first {self.max_rows} rows)")
         return "\n".join(lines)
 
+    def fetch_frame(self, query: str, limit: int = 10_000) -> pd.DataFrame:
+        """The full result (up to `limit` rows) as a DataFrame, for charts and CSV downloads. Raises on errors."""
+        with self._lock:
+            timer = threading.Timer(QUERY_TIMEOUT_S, self.con.interrupt)
+            timer.start()
+            try:
+                cur = self.con.execute(query)
+                headers = [c[0] for c in cur.description]
+                rows = cur.fetchmany(limit + 1)
+            finally:
+                timer.cancel()
+        frame = pd.DataFrame(rows[:limit], columns=headers)
+        frame.attrs["truncated"] = len(rows) > limit
+        return frame
+
     # ------------------------------------------------------------------ data quality
 
     def quality_report(self) -> list[dict]:

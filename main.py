@@ -4,7 +4,9 @@ import uuid
 import streamlit as st
 
 from agents.graph import app_without_answer as agent
-from agents.sql_analyst import stream_chat_reply, stream_final_answer, stream_report
+from agents.sql_analyst import check_safety, get_db, stream_chat_reply, stream_final_answer, stream_report
+from models.schema import AgentSchema
+from ui.charts import result_view
 from ui.data_panel import DATA_CHOICES, render_quality, uploaded_data
 from ui.designer_panel import render_designer
 from utils import conversations as store
@@ -81,6 +83,23 @@ def render_details(details: dict) -> None:
         st.code(details["generated_sql_query"], language="sql")
     if details.get("sql_query_execution_result"):
         st.text(details["sql_query_execution_result"])
+
+
+def fetch_result(sql: str, source) -> "pd.DataFrame | None":
+    """The full result (up to 10,000 rows) for the chart and CSV. Safety-checked again; None on any problem."""
+    if not sql or check_safety(AgentSchema(user_question="", generated_sql_query=sql))["is_safe"] != "Yes":
+        return None
+    try:
+        return (source or get_db()).fetch_frame(sql)
+    except Exception:
+        logging.exception("Fetching the full result failed")
+        return None
+
+
+def load_frame(index: int) -> None:
+    """For a saved chat on the demo data: run its SQL again to bring back the chart and CSV."""
+    msg = ss.messages[index]
+    msg["frame"] = fetch_result((msg.get("details") or {}).get("generated_sql_query", ""), None)
 
 
 def download_button(content: str, key: str) -> None:
@@ -280,6 +299,12 @@ for i, msg in enumerate(ss.messages):
         st.markdown(msg["content"])
         if msg.get("kind") in ("report", "summary"):
             download_button(msg["content"], key=f"dl_{i}")
+        elif msg.get("frame") is not None:
+            result_view(msg["frame"], details.get("chart_hint", "none"), key=f"m{i}")
+        elif (msg["role"] == "assistant" and details.get("generated_sql_query") and details.get("data_source") == "demo"
+              and not details.get("sql_query_execution_result", "").startswith("ERROR")):
+            st.button("Show chart and data", icon=":material/bar_chart:", key=f"load_{i}", type="tertiary",
+                      on_click=load_frame, args=(i,))
 
 answered = count_answers(ss.messages)
 chat_full = ss.chat_closed or (using_free_demo and answered >= FREE_QUESTIONS_PER_CHAT)
@@ -321,6 +346,7 @@ if prompt and not chat_full and not waiting_for_files:
     key = api_key or None
     with st.chat_message("assistant"):
         state: dict = {"provider": model_choice, "data_source": source_label}
+        frame = None  # the full result, for the chart and CSV (kept in this tab only, never saved)
         kind = "answer"
         reason = blocked_reason()
         if reason:
@@ -364,6 +390,10 @@ if prompt and not chat_full and not waiting_for_files:
                     st.markdown(answer)
                 else:
                     answer = st.write_stream(stream_final_answer(state, key, ss.session_id))
+                    if not state.get("sql_query_execution_result", "").startswith("ERROR"):
+                        frame = fetch_result(state.get("generated_sql_query", ""), datasource)
+                        if frame is not None:
+                            result_view(frame, state.get("chart_hint", "none"), key="new")
                 state["final_answer"] = answer
             except LLMError as e:  # quota, bad key, refusal: a message that's safe to show
                 answer, kind = str(e), "notice"
@@ -373,7 +403,7 @@ if prompt and not chat_full and not waiting_for_files:
                 answer, kind = "Something went wrong while answering. Please try again.", "notice"
                 st.error(answer)
 
-    remember({"role": "assistant", "content": answer, "kind": kind, "details": state})
+    remember({"role": "assistant", "content": answer, "kind": kind, "details": state, "frame": frame})
 
     # Free demo: the chat closes after its last question, with a detailed summary if the setting is on.
     answered += kind in ANSWER_KINDS

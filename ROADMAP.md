@@ -10,7 +10,7 @@
 - [x] **2. Sign-in and conversations:** Google sign-in, saved conversations with memory, and analyst-style answers (direct answer, breakdown, insights, caveats, follow-ups). Free users get 10 questions per chat, then an automatic detailed summary (optional in Settings). Summaries and reports on request, anytime.
 - [x] **3. Upload files + data quality check:** CSV, Excel and Parquet, queried with DuckDB, locked so SQL can't read server files or websites. A quality card shows empty values, duplicates and odd values first.
 - [x] **4. Schema Designer:** upload data and get ready-to-run DDL for PostgreSQL, MySQL, SQL Server, Snowflake, BigQuery, Redshift and MongoDB. You get an as-uploaded or normalized design, the reason for each choice, an ER diagram, verification against your data, and load scripts.
-- [ ] **5. Charts + CSV download:** the chart that fits the question, checked before it's drawn
+- [x] **5. Charts + CSV download:** the chart that fits the question, checked before it's drawn
 - [ ] **🚦 V2 launch:** all tests pass, merge into `main`, the live app updates
 
 ## After launch (each ships on its own)

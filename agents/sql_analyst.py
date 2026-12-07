@@ -56,6 +56,9 @@ class SQLDraft(BaseModel):
                     "chat = greetings, thanks, or questions about the assistant itself"
     )
     curated_ques: str = Field(description="The user's message rewritten as one clear, self-contained request, keeping the user's intent exactly")
+    chart_hint: Literal["none", "bar", "line", "stat"] = Field(
+        "none", description="For intent 'data', the chart that best fits the question: line = a trend over time, "
+                            "bar = compare categories, stat = one headline number, none = a list or detail table")
     sql: str = Field(description="For intent 'data': one SQL query (in the database's dialect) answering the question, plain SQL, no markdown. Otherwise an empty string")
 
 
@@ -146,6 +149,7 @@ def generate_sql(state: AgentSchema, config: RunnableConfig = None) -> dict:
         query = ""
     return {
         "intent": intent,
+        "chart_hint": draft.chart_hint if intent == "data" else "none",
         "curated_ques": draft.curated_ques.strip(),
         "generated_sql_query": query,
         "sql_attempts": state.sql_attempts + 1,

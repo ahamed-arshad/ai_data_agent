@@ -11,6 +11,8 @@ class AgentSchema(BaseModel):
     provider : str = Field("gemini", description="AI provider for this run")
     # Earlier turns of this chat (and the summary carried from a previous chat), so follow-ups work.
     history : str = Field("", description="Short text of the conversation so far")
+    # The SQL step's suggestion; code checks it against the actual result before drawing anything (ui/charts.py).
+    chart_hint : Literal["none", "bar", "line", "stat"] = Field("none", description="Suggested chart for the result")
     # What the message is: a question about the data, a request for a summary/report, or small talk.
     intent : Literal["data", "report", "chat"] = Field("data", description="Kind of message, set by the router")
     curated_ques : str = Field("", description="Curated user question")
