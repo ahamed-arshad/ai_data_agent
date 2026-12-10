@@ -2,7 +2,24 @@ import psycopg2
 from psycopg2 import sql
 
 
+DEMO_DESCRIPTION = (
+    "a ride-hailing company's PostgreSQL database: users (riders and drivers, with cities), vehicles, "
+    "rides (status, fares, distances, cancellations), payments (methods, amounts, status) and ratings"
+)
+
+
 class DatabaseUtil:
+    """The demo ride-hailing database in PostgreSQL. Same interface as utils.uploads.UploadedData."""
+
+    dialect = "PostgreSQL"
+    description = DEMO_DESCRIPTION
+    sql_rules = (
+        "- Use schema-qualified tables (public.<table>) and only columns that exist in the schema.\n"
+        "- Use the exact category values shown in the sample data (e.g. status, payment_status, user_type).\n"
+    )
+
+    def prompt_context(self) -> str:
+        return self.schema_details("public")
 
     def __init__(self, db_config, max_rows: int = 50):
         self.db_config = db_config
@@ -59,6 +76,25 @@ class DatabaseUtil:
 
         self._schema_cache[schema_name] = schema_info_context
         return schema_info_context
+
+    def fetch_frame(self, query: str, limit: int = 10_000):
+        """The full result (up to `limit` rows) as a DataFrame, for charts and CSV downloads.
+        Same read-only session and 15 s timeout as execute_sql. Raises on errors."""
+        import pandas as pd
+
+        connection = self._connect()
+        try:
+            connection.set_session(readonly=True)
+            with connection.cursor() as cursor:
+                cursor.execute("SET statement_timeout = 15000;")
+                cursor.execute(query)
+                headers = [col[0] for col in cursor.description]
+                rows = cursor.fetchmany(limit + 1)
+        finally:
+            connection.close()
+        frame = pd.DataFrame(rows[:limit], columns=headers)
+        frame.attrs["truncated"] = len(rows) > limit
+        return frame
 
     def execute_sql(self, query: str) -> str:
         """Run a query in a READ-ONLY session and return the result as text (or an ERROR message)."""

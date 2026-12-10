@@ -42,13 +42,30 @@ Total cost: **$0**. You need a GitHub account, and this repo must be pushed to G
      user = "agent_reader"
      password = "choose-a-strong-password"
      sslmode = "require"
-     max_questions_per_session = "15"
+
+     # V2: the app's own tables (limits, cost log, saved chats). Values from your local .env,
+     # written there by: uv run python -m utils.setup_app_db
+     writer_user = "agent_writer"
+     writer_password = "copy-from-your-.env"
+     free_daily_limit = "200"
+     free_questions_per_chat = "10"
+
+     # V2: Google sign-in (optional; without it everyone is a guest)
+     [auth]
+     redirect_uri = "https://your-app.streamlit.app/oauth2callback"
+     cookie_secret = "a-long-random-string"
+     client_id = "your-google-client-id"
+     client_secret = "your-google-client-secret"
+     server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
      ```
+     Optional: `anthropic_api_key` / `openai_api_key` only if *you* want to use them without pasting a key.
+     Visitors bring their own keys in the sidebar.
 5. Click **Deploy**. After a few minutes you get a public link like `https://your-app.streamlit.app`.
 
 ## Notes
 
 - Free Streamlit apps go to sleep when nobody uses them. The first visitor after a while waits about 30 s while it wakes up.
 - Free Neon databases also pause when idle and wake up automatically on the first query.
-- Everyone shares **your** free Gemini quota. The per-visitor question limit protects it; lower `max_questions_per_session` if you hit limits.
+- Everyone shares **your** free Gemini quota. The daily cap (`free_daily_limit`) and the per-chat limit protect it.
+- For Google sign-in on the live app, add `https://your-app.streamlit.app/oauth2callback` to **Authorized redirect URIs** of your Google OAuth client, and publish the consent screen (Google Auth Platform → Audience → **Publish app**) so anyone can sign in, not only test users.
 - Add the live link to the top of the README and to your CV or LinkedIn.

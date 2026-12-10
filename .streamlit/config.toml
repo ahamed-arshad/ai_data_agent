@@ -1,0 +1,3 @@
+[server]
+# Uploads are checked again in code (utils/uploads.py: 10 MB per file).
+maxUploadSize = 10
